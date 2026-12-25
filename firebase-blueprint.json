@@ -1,0 +1,168 @@
+{
+  "entities": {
+    "AdminGrant": {
+      "title": "AdminGrant",
+      "description": "Trusted admin role assignment keyed by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "description": "Admin email address." },
+        "grantedBy": { "type": "string", "description": "UID of admin who granted role." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Write with FieldValue.serverTimestamp()." }
+      },
+      "required": ["email", "grantedBy", "createdAt"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Registered user profile synced online.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "displayName": { "type": "string", "description": "User full name." },
+        "email": { "type": "string", "description": "User email from Google Sign-In." },
+        "phone": { "type": "string", "description": "Contact phone number." },
+        "inviteCode": { "type": "string", "description": "Optional invite code assigned by admin." },
+        "role": { "type": "string", "enum": ["user", "admin"], "description": "Role label; RBAC enforced via /admins and verified owner email." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Write with FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Write with FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "displayName", "email", "role", "createdAt", "updatedAt"]
+    },
+    "InvitedUser": {
+      "title": "InvitedUser",
+      "description": "Pre-created user record managed by admin.",
+      "type": "object",
+      "properties": {
+        "displayName": { "type": "string" },
+        "phone": { "type": "string" },
+        "email": { "type": "string" },
+        "inviteCode": { "type": "string" },
+        "note": { "type": "string" },
+        "status": { "type": "string", "enum": ["pending", "claimed"] },
+        "createdBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Write with FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Write with FieldValue.serverTimestamp()." }
+      },
+      "required": ["displayName", "phone", "email", "inviteCode", "note", "status", "createdBy", "createdAt", "updatedAt"]
+    },
+    "PaymentConfig": {
+      "title": "PaymentConfig",
+      "description": "Admin-configured Botim and e& money payment instructions.",
+      "type": "object",
+      "properties": {
+        "botimNumber": { "type": "string" },
+        "eAndMoneyNumber": { "type": "string" },
+        "accountHolderName": { "type": "string" },
+        "defaultAmount": { "type": "number" },
+        "currency": { "type": "string" },
+        "instructions": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Write with FieldValue.serverTimestamp()." }
+      },
+      "required": ["botimNumber", "eAndMoneyNumber", "accountHolderName", "defaultAmount", "currency", "instructions", "updatedAt"]
+    },
+    "VaultItem": {
+      "title": "VaultItem",
+      "description": "Location-locked item preview shown to assigned users.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "locationName": { "type": "string" },
+        "locationUrl": { "type": "string" },
+        "priceAmount": { "type": "number" },
+        "currency": { "type": "string" },
+        "hasPhoto": { "type": "boolean" },
+        "hasVideo": { "type": "boolean" },
+        "hasAudio": { "type": "boolean" },
+        "locked": { "type": "boolean" },
+        "visibility": { "type": "string", "enum": ["all", "specific"] },
+        "assignedUserId": { "type": "string" },
+        "createdBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Write with FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Write with FieldValue.serverTimestamp()." }
+      },
+      "required": ["title", "locationName", "locationUrl", "priceAmount", "currency", "hasPhoto", "hasVideo", "hasAudio", "locked", "visibility", "assignedUserId", "createdBy", "createdAt", "updatedAt"]
+    },
+    "VaultSecret": {
+      "title": "VaultSecret",
+      "description": "Protected photo, video, audio, and directions unlocked only after admin approval.",
+      "type": "object",
+      "properties": {
+        "itemId": { "type": "string" },
+        "secretNote": { "type": "string" },
+        "locationUrl": { "type": "string" },
+        "photoBase64": { "type": "string" },
+        "photoUrl": { "type": "string" },
+        "videoUrl": { "type": "string" },
+        "videoChunkCount": { "type": "integer" },
+        "audioUrl": { "type": "string" },
+        "audioChunkCount": { "type": "integer" },
+        "createdBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Write with FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Write with FieldValue.serverTimestamp()." }
+      },
+      "required": ["itemId", "secretNote", "locationUrl", "photoBase64", "photoUrl", "videoUrl", "videoChunkCount", "audioUrl", "audioChunkCount", "createdBy", "createdAt", "updatedAt"]
+    },
+    "MediaChunk": {
+      "title": "MediaChunk",
+      "description": "Chunked Base64 video or audio payload gated behind unlock approval.",
+      "type": "object",
+      "properties": {
+        "itemId": { "type": "string" },
+        "kind": { "type": "string", "enum": ["video", "audio"] },
+        "chunkIndex": { "type": "integer" },
+        "mimeType": { "type": "string" },
+        "dataBase64": { "type": "string" },
+        "createdBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Write with FieldValue.serverTimestamp()." }
+      },
+      "required": ["itemId", "kind", "chunkIndex", "mimeType", "dataBase64", "createdBy", "createdAt"]
+    },
+    "PaymentRequest": {
+      "title": "PaymentRequest",
+      "description": "User-submitted Botim or e& money payment proof screenshot awaiting admin review.",
+      "type": "object",
+      "properties": {
+        "itemId": { "type": "string" },
+        "itemTitle": { "type": "string" },
+        "locationName": { "type": "string" },
+        "userId": { "type": "string" },
+        "userName": { "type": "string" },
+        "userEmail": { "type": "string" },
+        "amount": { "type": "number" },
+        "currency": { "type": "string" },
+        "paymentMethod": { "type": "string", "enum": ["BOTIM", "E_AND_MONEY"] },
+        "transactionRef": { "type": "string" },
+        "screenshotBase64": { "type": "string" },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "adminNote": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Write with FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Write with FieldValue.serverTimestamp()." }
+      },
+      "required": ["itemId", "itemTitle", "locationName", "userId", "userName", "userEmail", "amount", "currency", "paymentMethod", "transactionRef", "screenshotBase64", "status", "adminNote", "createdAt", "updatedAt"]
+    },
+    "VaultUnlock": {
+      "title": "VaultUnlock",
+      "description": "Admin-approved unlock grant keyed by {itemId}_{userId}.",
+      "type": "object",
+      "properties": {
+        "itemId": { "type": "string" },
+        "userId": { "type": "string" },
+        "paymentRequestId": { "type": "string" },
+        "approvedBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Write with FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Write with FieldValue.serverTimestamp()." }
+      },
+      "required": ["itemId", "userId", "paymentRequestId", "approvedBy", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{adminUid}": { "schema": { "$ref": "#/entities/AdminGrant" }, "description": "Admin role grants." },
+    "/users/{userId}": { "schema": { "$ref": "#/entities/UserProfile" }, "description": "User profiles." },
+    "/invited_users/{inviteId}": { "schema": { "$ref": "#/entities/InvitedUser" }, "description": "Admin-created user invites." },
+    "/app_config/{configId}": { "schema": { "$ref": "#/entities/PaymentConfig" }, "description": "Payment number settings (doc: payment)." },
+    "/vault_items/{itemId}": { "schema": { "$ref": "#/entities/VaultItem" }, "description": "Locked preview metadata for vault items." },
+    "/vault_secrets/{itemId}": { "schema": { "$ref": "#/entities/VaultSecret" }, "description": "Protected photo, video, audio, and map details." },
+    "/media_chunks/{chunkId}": { "schema": { "$ref": "#/entities/MediaChunk" }, "description": "Protected chunked video/audio files." },
+    "/payment_requests/{requestId}": { "schema": { "$ref": "#/entities/PaymentRequest" }, "description": "Payment screenshot submissions." },
+    "/vault_unlocks/{unlockId}": { "schema": { "$ref": "#/entities/VaultUnlock" }, "description": "Approved unlock records." }
+  }
+}

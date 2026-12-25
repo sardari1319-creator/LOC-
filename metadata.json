@@ -1,0 +1,6 @@
+{
+  "name": "LocVault",
+  "description": "Online location-locked photo, video, and audio sharing app with admin approval, Botim and e& money payment verification, and map access.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

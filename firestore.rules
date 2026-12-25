@@ -1,0 +1,333 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---------- Shared Helpers ----------
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isOwnerEmail() {
+      return isSignedIn() &&
+        'email_verified' in request.auth.token &&
+        request.auth.token.email_verified == true &&
+        'email' in request.auth.token &&
+        request.auth.token.email == 'sardari1319@gmail.com';
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        isOwnerEmail() ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isUnlocked(itemId) {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/vault_unlocks/$(itemId + '_' + request.auth.uid));
+    }
+
+    // ---------- Validation Blueprints ----------
+
+    function isValidAdminGrant(data) {
+      return data.email is string && data.email.size() <= 120 &&
+        data.grantedBy is string && data.grantedBy.size() >= 1 && data.grantedBy.size() <= 128 &&
+        isValidTimestamp(data.createdAt);
+    }
+
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+        data.email is string && data.email.size() <= 120 &&
+        (!('phone' in data) || (data.phone is string && data.phone.size() <= 30)) &&
+        (!('inviteCode' in data) || (data.inviteCode is string && data.inviteCode.size() <= 32)) &&
+        (data.role == 'user' || data.role == 'admin') &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidInvitedUser(data) {
+      return data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+        data.phone is string && data.phone.size() <= 30 &&
+        data.email is string && data.email.size() <= 120 &&
+        data.inviteCode is string && data.inviteCode.size() >= 3 && data.inviteCode.size() <= 32 &&
+        data.note is string && data.note.size() <= 300 &&
+        (data.status == 'pending' || data.status == 'claimed') &&
+        data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidPaymentConfig(data) {
+      return data.botimNumber is string && data.botimNumber.size() <= 40 &&
+        data.eAndMoneyNumber is string && data.eAndMoneyNumber.size() <= 40 &&
+        data.accountHolderName is string && data.accountHolderName.size() <= 80 &&
+        data.defaultAmount is number && data.defaultAmount >= 0 && data.defaultAmount <= 1000000 &&
+        data.currency is string && data.currency.size() >= 1 && data.currency.size() <= 10 &&
+        data.instructions is string && data.instructions.size() <= 500 &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidVaultItem(data) {
+      return data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+        data.locationName is string && data.locationName.size() >= 1 && data.locationName.size() <= 160 &&
+        data.locationUrl is string && data.locationUrl.size() <= 600 &&
+        data.priceAmount is number && data.priceAmount >= 0 && data.priceAmount <= 1000000 &&
+        data.currency is string && data.currency.size() >= 1 && data.currency.size() <= 10 &&
+        data.hasPhoto is bool &&
+        data.hasVideo is bool &&
+        data.hasAudio is bool &&
+        data.locked is bool &&
+        (data.visibility == 'all' || data.visibility == 'specific') &&
+        data.assignedUserId is string && data.assignedUserId.size() <= 128 &&
+        data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidVaultSecret(data) {
+      return data.itemId is string && data.itemId.size() >= 1 && data.itemId.size() <= 128 &&
+        data.secretNote is string && data.secretNote.size() <= 2000 &&
+        data.locationUrl is string && data.locationUrl.size() <= 600 &&
+        data.photoBase64 is string && data.photoBase64.size() <= 450000 &&
+        data.photoUrl is string && data.photoUrl.size() <= 800 &&
+        data.videoUrl is string && data.videoUrl.size() <= 800 &&
+        data.videoChunkCount is int && data.videoChunkCount >= 0 && data.videoChunkCount <= 15 &&
+        data.audioUrl is string && data.audioUrl.size() <= 800 &&
+        data.audioChunkCount is int && data.audioChunkCount >= 0 && data.audioChunkCount <= 10 &&
+        data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidMediaChunk(data) {
+      return data.itemId is string && data.itemId.size() >= 1 && data.itemId.size() <= 128 &&
+        (data.kind == 'video' || data.kind == 'audio') &&
+        data.chunkIndex is int && data.chunkIndex >= 0 && data.chunkIndex <= 20 &&
+        data.mimeType is string && data.mimeType.size() >= 1 && data.mimeType.size() <= 80 &&
+        data.dataBase64 is string && data.dataBase64.size() >= 1 && data.dataBase64.size() <= 450000 &&
+        data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 &&
+        isValidTimestamp(data.createdAt);
+    }
+
+    function isValidPaymentRequest(data) {
+      return data.itemId is string && data.itemId.size() >= 1 && data.itemId.size() <= 128 &&
+        data.itemTitle is string && data.itemTitle.size() >= 1 && data.itemTitle.size() <= 120 &&
+        data.locationName is string && data.locationName.size() >= 1 && data.locationName.size() <= 160 &&
+        data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.userName is string && data.userName.size() >= 1 && data.userName.size() <= 80 &&
+        data.userEmail is string && data.userEmail.size() <= 120 &&
+        data.amount is number && data.amount >= 0 && data.amount <= 1000000 &&
+        data.currency is string && data.currency.size() >= 1 && data.currency.size() <= 10 &&
+        (data.paymentMethod == 'BOTIM' || data.paymentMethod == 'E_AND_MONEY') &&
+        data.transactionRef is string && data.transactionRef.size() <= 80 &&
+        data.screenshotBase64 is string && data.screenshotBase64.size() <= 450000 &&
+        (data.status == 'pending' || data.status == 'approved' || data.status == 'rejected') &&
+        data.adminNote is string && data.adminNote.size() <= 300 &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidVaultUnlock(data) {
+      return data.itemId is string && data.itemId.size() >= 1 && data.itemId.size() <= 128 &&
+        data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.paymentRequestId is string && data.paymentRequestId.size() <= 128 &&
+        data.approvedBy is string && data.approvedBy.size() >= 1 && data.approvedBy.size() <= 128 &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    // ---------- Collections ----------
+
+    match /admins/{adminUid} {
+      allow get: if isSignedIn() && isValidId(adminUid) && (request.auth.uid == adminUid || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isAdmin() &&
+        isValidId(adminUid) &&
+        incoming().keys().hasAll(['email', 'grantedBy', 'createdAt']) &&
+        incoming().keys().hasOnly(['email', 'grantedBy', 'createdAt']) &&
+        incoming().grantedBy == request.auth.uid &&
+        isValidAdminGrant(incoming());
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(adminUid) && adminUid != request.auth.uid;
+    }
+
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isSignedIn() &&
+        isValidId(userId) &&
+        request.auth.uid == userId &&
+        incoming().userId == userId &&
+        incoming().role == 'user' &&
+        incoming().keys().hasAll(['userId', 'displayName', 'email', 'role', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'displayName', 'email', 'phone', 'inviteCode', 'role', 'createdAt', 'updatedAt']) &&
+        isValidUserProfile(incoming());
+      allow update: if isSignedIn() &&
+        isValidId(userId) &&
+        isValidUserProfile(incoming()) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt && (
+          (request.auth.uid == userId &&
+            incoming().role == existing().role &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'phone', 'inviteCode', 'updatedAt'])) ||
+          (isAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'phone', 'inviteCode', 'role', 'updatedAt']))
+        );
+      allow delete: if isAdmin() && isValidId(userId);
+    }
+
+    match /invited_users/{inviteId} {
+      allow get: if isAdmin() && isValidId(inviteId);
+      allow list: if isAdmin();
+      allow create: if isAdmin() &&
+        isValidId(inviteId) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().keys().hasAll(['displayName', 'phone', 'email', 'inviteCode', 'note', 'status', 'createdBy', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['displayName', 'phone', 'email', 'inviteCode', 'note', 'status', 'createdBy', 'createdAt', 'updatedAt']) &&
+        isValidInvitedUser(incoming());
+      allow update: if isAdmin() &&
+        isValidId(inviteId) &&
+        isValidInvitedUser(incoming()) &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'phone', 'email', 'inviteCode', 'note', 'status', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(inviteId);
+    }
+
+    match /app_config/{configId} {
+      allow get: if isSignedIn() && configId == 'payment';
+      allow list: if false;
+      allow create, update: if isAdmin() &&
+        configId == 'payment' &&
+        incoming().keys().hasAll(['botimNumber', 'eAndMoneyNumber', 'accountHolderName', 'defaultAmount', 'currency', 'instructions', 'updatedAt']) &&
+        incoming().keys().hasOnly(['botimNumber', 'eAndMoneyNumber', 'accountHolderName', 'defaultAmount', 'currency', 'instructions', 'updatedAt']) &&
+        isValidPaymentConfig(incoming());
+      allow delete: if false;
+    }
+
+    match /vault_items/{itemId} {
+      allow get: if isSignedIn() && isValidId(itemId) && (
+        isAdmin() ||
+        existing().visibility == 'all' ||
+        existing().assignedUserId == request.auth.uid
+      );
+      allow list: if isSignedIn() && (
+        isAdmin() ||
+        existing().visibility == 'all' ||
+        existing().assignedUserId == request.auth.uid
+      );
+      allow create: if isAdmin() &&
+        isValidId(itemId) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().keys().hasAll(['title', 'locationName', 'locationUrl', 'priceAmount', 'currency', 'hasPhoto', 'hasVideo', 'hasAudio', 'locked', 'visibility', 'assignedUserId', 'createdBy', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['title', 'locationName', 'locationUrl', 'priceAmount', 'currency', 'hasPhoto', 'hasVideo', 'hasAudio', 'locked', 'visibility', 'assignedUserId', 'createdBy', 'createdAt', 'updatedAt']) &&
+        isValidVaultItem(incoming());
+      allow update: if isAdmin() &&
+        isValidId(itemId) &&
+        isValidVaultItem(incoming()) &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['title', 'locationName', 'locationUrl', 'priceAmount', 'currency', 'hasPhoto', 'hasVideo', 'hasAudio', 'locked', 'visibility', 'assignedUserId', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(itemId);
+    }
+
+    match /vault_secrets/{itemId} {
+      allow get: if isSignedIn() && isValidId(itemId) && (isAdmin() || isUnlocked(itemId));
+      allow list: if false;
+      allow create: if isAdmin() &&
+        isValidId(itemId) &&
+        incoming().itemId == itemId &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().keys().hasAll(['itemId', 'secretNote', 'locationUrl', 'photoBase64', 'photoUrl', 'videoUrl', 'videoChunkCount', 'audioUrl', 'audioChunkCount', 'createdBy', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['itemId', 'secretNote', 'locationUrl', 'photoBase64', 'photoUrl', 'videoUrl', 'videoChunkCount', 'audioUrl', 'audioChunkCount', 'createdBy', 'createdAt', 'updatedAt']) &&
+        isValidVaultSecret(incoming());
+      allow update: if isAdmin() &&
+        isValidId(itemId) &&
+        isValidVaultSecret(incoming()) &&
+        incoming().itemId == existing().itemId &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['secretNote', 'locationUrl', 'photoBase64', 'photoUrl', 'videoUrl', 'videoChunkCount', 'audioUrl', 'audioChunkCount', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(itemId);
+    }
+
+    match /media_chunks/{chunkId} {
+      allow get: if isSignedIn() && isValidId(chunkId) && (isAdmin() || isUnlocked(existing().itemId));
+      allow list: if false;
+      allow create: if isAdmin() &&
+        isValidId(chunkId) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().keys().hasAll(['itemId', 'kind', 'chunkIndex', 'mimeType', 'dataBase64', 'createdBy', 'createdAt']) &&
+        incoming().keys().hasOnly(['itemId', 'kind', 'chunkIndex', 'mimeType', 'dataBase64', 'createdBy', 'createdAt']) &&
+        isValidMediaChunk(incoming());
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(chunkId);
+    }
+
+    match /payment_requests/{requestId} {
+      allow get: if isSignedIn() && isValidId(requestId) && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow create: if isSignedIn() &&
+        isValidId(requestId) &&
+        incoming().userId == request.auth.uid &&
+        incoming().status == 'pending' &&
+        incoming().adminNote == '' &&
+        incoming().keys().hasAll(['itemId', 'itemTitle', 'locationName', 'userId', 'userName', 'userEmail', 'amount', 'currency', 'paymentMethod', 'transactionRef', 'screenshotBase64', 'status', 'adminNote', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['itemId', 'itemTitle', 'locationName', 'userId', 'userName', 'userEmail', 'amount', 'currency', 'paymentMethod', 'transactionRef', 'screenshotBase64', 'status', 'adminNote', 'createdAt', 'updatedAt']) &&
+        isValidPaymentRequest(incoming()) &&
+        exists(/databases/$(database)/documents/vault_items/$(incoming().itemId));
+      allow update: if isSignedIn() &&
+        isValidId(requestId) &&
+        isValidPaymentRequest(incoming()) &&
+        incoming().userId == existing().userId &&
+        incoming().itemId == existing().itemId &&
+        incoming().createdAt == existing().createdAt && (
+          (isAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminNote', 'updatedAt'])) ||
+          (existing().userId == request.auth.uid &&
+            existing().status == 'rejected' &&
+            incoming().status == 'pending' &&
+            incoming().adminNote == existing().adminNote &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['paymentMethod', 'transactionRef', 'screenshotBase64', 'status', 'updatedAt']))
+        );
+      allow delete: if isAdmin() && isValidId(requestId);
+    }
+
+    match /vault_unlocks/{unlockId} {
+      allow get: if isSignedIn() && isValidId(unlockId) && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow create: if isAdmin() &&
+        isValidId(unlockId) &&
+        unlockId == (incoming().itemId + '_' + incoming().userId) &&
+        incoming().approvedBy == request.auth.uid &&
+        incoming().keys().hasAll(['itemId', 'userId', 'paymentRequestId', 'approvedBy', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['itemId', 'userId', 'paymentRequestId', 'approvedBy', 'createdAt', 'updatedAt']) &&
+        isValidVaultUnlock(incoming());
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(unlockId);
+    }
+  }
+}
