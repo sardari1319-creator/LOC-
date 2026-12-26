@@ -57,20 +57,34 @@ jobs:
 
           ls -la "$SDK_DIR/platforms" "$SDK_DIR/build-tools"
 
-      - name: Check required Firebase config files
+      - name: Configure and verify Firebase files
         shell: bash
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
         run: |
+          set -euo pipefail
           echo "=== Checking Firebase files ==="
-          if [ -f "app/google-services.json" ]; then
-            ls -la app/google-services.json
-          else
-            echo "::error::MISSING app/google-services.json in GitHub repo!"
+          if [ ! -f "app/google-services.json" ] && [ -n "${GOOGLE_SERVICES_JSON:-}" ]; then
+            printf '%s\n' "$GOOGLE_SERVICES_JSON" > app/google-services.json
+            echo "Restored app/google-services.json from GitHub Secret GOOGLE_SERVICES_JSON"
           fi
-          if [ -f "app/src/main/res/values/firebase_applet_config.xml" ]; then
-            ls -la app/src/main/res/values/firebase_applet_config.xml
-          else
-            echo "::error::MISSING app/src/main/res/values/firebase_applet_config.xml in GitHub repo!"
+
+          if [ ! -f "app/google-services.json" ]; then
+            echo "::error::MISSING app/google-services.json! Upload app/google-services.json to the repo OR add its contents as a GitHub Secret named GOOGLE_SERVICES_JSON."
+            exit 1
           fi
+
+          if ! grep -q "com.aistudio.locvault.pjqxrm" app/google-services.json; then
+            echo "::error::app/google-services.json is invalid or missing package com.aistudio.locvault.pjqxrm"
+            exit 1
+          fi
+          ls -la app/google-services.json
+
+          if [ ! -f "app/src/main/res/values/firebase_applet_config.xml" ]; then
+            echo "::error::MISSING app/src/main/res/values/firebase_applet_config.xml!"
+            exit 1
+          fi
+          ls -la app/src/main/res/values/firebase_applet_config.xml
           free -h
 
       - name: Restore debug.keystore
